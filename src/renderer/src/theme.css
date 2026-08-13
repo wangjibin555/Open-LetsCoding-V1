@@ -3632,6 +3632,13 @@ table.rt code {
   font-weight: 600;
   color: var(--acc);
 }
+/* 逐题呈现的题号（#18）。刻意不改 .q-head 的布局——单题时本 span 根本不渲染，
+   动父规则会波及「单题逐字节不变」那条红线。 */
+.q-step {
+  margin-left: 8px;
+  font-weight: 500;
+  color: var(--dim);
+}
 .q-block {
   display: flex;
   flex-direction: column;
