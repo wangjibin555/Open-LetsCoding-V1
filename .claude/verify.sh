@@ -171,10 +171,22 @@ if [ -n "$Q_LINE" ] && [ -n "$A_LINE" ]; then
 else
   ASK_OK=0
 fi
+# **可达性**（issue #16）：上面三条全是 main 侧机制——「问题被正确地问出去」。
+# 但真正决定会话卡不卡的是**用户能不能答**：渲染层没地方画卡片，promise 就永远挂着，
+# 而那三条断言全绿。移植时正是这么漏的：Code 屏（主聊天屏）漏了内联渲染，
+# 问题卡只挂在 4 个全屏页上，模型一提问会话就死等。
+# 不变式：**问题卡必须出现在权限卡出现的每一处**——两者的可达屏严格一致。
+APP="src/renderer/src/App.tsx"
+[ "$(grep -c '<PermCard' "$APP")" = "$(grep -c '<QuestionCard' "$APP")" ] || ASK_OK=0
+[ "$(grep -c '{permOverlay}' "$APP")" = "$(grep -c '{questionOverlay}' "$APP")" ] || ASK_OK=0
+#    「相等」本身有个洞：两张卡一起删掉，计数照样相等、闸照样绿（反向对照③ 抓到的）。
+#    所以再咬一条绝对形态：Code 屏的内联渲染必须在——它用 `{question && (`，
+#    与全屏页浮层的 `question ? (` 形态不同，正好把这一处单独钉住。
+grep -qF '{question && (' "$APP" || ASK_OK=0
 if [ "$ASK_OK" -eq 1 ]; then
-  pass "G17 ask-question: intercepted before the perm gate, answers wired to updatedInput"
+  pass "G17 ask-question: intercepted before perm gate, answered via updatedInput, card reachable on every screen"
 else
-  fail "G17 ask-question: AskUserQuestion must be intercepted BEFORE shouldAutoAllow and answered via updatedInput (D18)"
+  fail "G17 ask-question: must intercept BEFORE shouldAutoAllow, answer via updatedInput, and render the card wherever PermCard renders (D18, #16)"
 fi
 
 # G18 · 长会话流式性能红线（issue #12）。这三条**看不出功能差别**——回退了界面照样
