@@ -1311,6 +1311,16 @@ export default function App(): React.JSX.Element {
               </div>
             )}
 
+            {question && (
+              <div style={{ padding: '0 22px 8px' }}>
+                <QuestionCard
+                  question={question}
+                  onSubmit={respondQuestion}
+                  onCancel={cancelQuestion}
+                />
+              </div>
+            )}
+
             <div className="composer">
               {canCompose && slashList.length > 0 && (
                 <div className="slash-menu">
