@@ -183,6 +183,13 @@ APP="src/renderer/src/App.tsx"
 #    所以再咬一条绝对形态：Code 屏的内联渲染必须在——它用 `{question && (`，
 #    与全屏页浮层的 `question ? (` 形态不同，正好把这一处单独钉住。
 grep -qF '{question && (' "$APP" || ASK_OK=0
+# **逐题呈现**（issue #18）：多题时一屏只出一道。原实现 `qs.map(` 把所有题目连同所有选项
+# 一次铺开，而每个选项还带一段说明——人得先通读完一屏才能开始答第一题。
+QC="src/renderer/src/QuestionCard.tsx"
+grep -qF 'qs.map(' "$QC" && ASK_OK=0
+grep -qF 'const [step, setStep] = useState(0)' "$QC" || ASK_OK=0
+# 单题红线：不得给单题套步进器外壳——计数与翻页都必须由 `qs.length > 1` 把住
+grep -qF 'const multi = qs.length > 1' "$QC" || ASK_OK=0
 if [ "$ASK_OK" -eq 1 ]; then
   pass "G17 ask-question: intercepted before perm gate, answered via updatedInput, card reachable on every screen"
 else
