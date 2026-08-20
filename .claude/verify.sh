@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 FAIL=0
 pass() { echo "✅ $1"; }
 fail() { echo "❌ $1"; FAIL=1; }
+skip() { echo "⏭️  $1"; }
 
 # G1 · dep-lint（D2 手段③）：SDK import 仅允许 src/main/engine/**
 HITS=$(grep -rln "@anthropic-ai/claude-agent-sdk" src --include='*.ts' --include='*.tsx' 2>/dev/null | grep -v '^src/main/engine/' || true)
@@ -124,17 +125,28 @@ fi
 
 # G16 · 公开线信息边界（红线）：**本仓是 PUBLIC 仓库**，追踪文件里不得出现
 # 内部私有信息。G3 只挡凭据形态，挡不住「内部语境」——而后者同样是泄露：
-# REDACTED-C/内部编号的交叉引用、内部服务域名、本机绝对路径、内部业务方与项目代号。
+# 上游仓库/内部编号的交叉引用、自建服务域名、本机绝对路径、业务方与项目代号。
 # 已实际发生过一次：同步修复时把内部研发语境写进了注释与提交信息，本 gate 是那次的补救。
 #
 # ⚠️ 本 gate 只能管**追踪文件**。提交信息与 GitHub 上的 issue/PR 正文不在它的射程内，
 #    那两处只能靠人：推之前自己读一遍要发出去的文字。
 PUB_OK=1
 # ① 内部语境的文字标记 + 内部服务域名 + 知识库路径。全仓禁。
-LEAK_PAT='REDACTED-A|REDACTED-B|REDACTED-C|REDACTED-D|REDACTED-INTERNAL-ID|REDACTED-E'
-#    本文件自身必须排除：它非得写出那些词才能禁它们，不排除就是永红的自触发闸
-#    （同一形态今天已踩过一次：文档注释把断言喂饱）。
-SCOPE=". :!*.lock :!package-lock.json :!.claude/verify.sh"
+#
+# 【清单为什么不写在这里】写在这里就等于**由本闸把它要防的东西发布出去**——
+# 本仓是 PUBLIC 的，而这一行会被所有人读到。旧实现正是这么栽的：为了能禁那些词，
+# 把它们原样写进 LEAK_PAT，又把本文件排除在自己的检查外，于是清单本身成了泄露源，
+# 且随提交历史与 PR diff 永久留存。**闸不得成为泄露源**（issue #20）。
+#
+# 清单改从 .claude/leak-patterns 读（已 gitignore，仅维护者本地有）。
+# 外部贡献者没有这个文件 —— 他们也没有内部资产可泄露，故按 G6 的既有惯例 SKIP，
+# 而不是 fail：一个对外来者恒红的闸，迟早被人整个关掉，比没有更糟。
+LEAK_FILE=".claude/leak-patterns"
+if [ ! -f "$LEAK_FILE" ]; then
+  skip "G16 public boundary: SKIPPED (no $LEAK_FILE — maintainers: create it, one pattern per line)"
+else
+LEAK_PAT="$(grep -v '^\s*$' "$LEAK_FILE" | grep -v '^\s*#' | paste -sd'|' -)"
+SCOPE=". :!*.lock :!package-lock.json"
 if git grep -nIE "$LEAK_PAT" -- $SCOPE >/dev/null 2>&1; then
   PUB_OK=0
   echo "   ↳ 内部语境："
@@ -148,10 +160,14 @@ if git grep -nIE "/Users/[A-Za-z0-9._-]+/" -- 'src' ':!*.test.ts' ':!*.test.tsx'
   echo "   ↳ 生产代码里的绝对家目录路径："
   git grep -nIE "/Users/[A-Za-z0-9._-]+/" -- 'src' ':!*.test.ts' ':!*.test.tsx' | head -6 | sed 's/^/     /'
 fi
+# ③ 元断言：本文件自身不得再内联明文清单（否则又回到「闸即泄露源」）。
+#    形态断言——LEAK_PAT 只能从文件读，不能是字面量。
+grep -qE "^LEAK_PAT='" "$0" && PUB_OK=0
 if [ "$PUB_OK" -eq 1 ]; then
-  pass "G16 public boundary: no internal-only references in tracked files"
+  pass "G16 public boundary: no internal-only references, pattern list kept out of the tree"
 else
-  fail "G16 public boundary: tracked files must not carry internal context (private repo refs, internal hosts, local paths)"
+  fail "G16 public boundary: tracked files must not carry internal context, and the gate itself must not inline the pattern list (#20)"
+fi
 fi
 
 # G17 · AskUserQuestion 提问护栏（D18 红线，issue #10）：它**不是权限门、是取答案**。

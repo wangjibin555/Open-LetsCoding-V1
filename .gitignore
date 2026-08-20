@@ -14,3 +14,6 @@ release/
 DECISIONS.md
 PLAN.md
 SPEC.md
+
+# 内部标识清单：闸自身不得成为泄露源（issue #20）
+.claude/leak-patterns
